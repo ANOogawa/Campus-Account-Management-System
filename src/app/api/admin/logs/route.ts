@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 
         const { searchParams } = new URL(request.url);
         const logType = searchParams.get('type') || 'all';
-        const limit = parseInt(searchParams.get('limit') || '100');
+        const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '100') || 100, 1), 500);
 
         if (logType === 'user_master') {
             const userMasterLogs = await getUserMasterLogs(limit);

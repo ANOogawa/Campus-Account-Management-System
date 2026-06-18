@@ -1,7 +1,10 @@
 const { Firestore } = require('@google-cloud/firestore');
 const { google } = require('googleapis');
 
-const SHEET_ID = '1WDJvweOGdqOkZjkR6yyMYtnRxaJUvxrF1TFHkzLpmAQ';
+if (!process.env.GOOGLE_SHEET_ID) {
+    console.error('GOOGLE_SHEET_ID environment variable is not set');
+}
+const SHEET_ID = process.env.GOOGLE_SHEET_ID;
 const firestore = new Firestore();
 
 /**
@@ -89,6 +92,13 @@ exports.syncGuestAccountsToSheet = async (event) => {
  * 2. HTTP Function: Manual export of user_master to spreadsheet (one-time)
  */
 exports.exportUserMasterToSheet = async (req, res) => {
+    // Reject unauthenticated requests
+    const authHeader = req.headers.authorization || '';
+    if (!authHeader.startsWith('Bearer ')) {
+        res.status(401).send('Unauthorized: missing or invalid Authorization header');
+        return;
+    }
+
     console.log('Manual export: user_master to spreadsheet');
 
     try {

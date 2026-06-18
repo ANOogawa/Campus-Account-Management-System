@@ -1,8 +1,15 @@
 
 import { google } from 'googleapis';
-import { getCurrentUser } from './auth';
 
-const SHEET_ID = '1WDJvweOGdqOkZjkR6yyMYtnRxaJUvxrF1TFHkzLpmAQ';
+function getSpreadsheetId(): string {
+    const id = process.env.GOOGLE_SHEET_ID;
+    if (!id) {
+        throw new Error('GOOGLE_SHEET_ID environment variable is not set');
+    }
+    return id;
+}
+
+const SHEET_ID = getSpreadsheetId();
 
 export async function appendLog(sheetName: string, values: string[]) {
     try {

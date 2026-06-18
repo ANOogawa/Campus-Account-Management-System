@@ -1,9 +1,11 @@
 const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 
 // 初期パスワード設定スクリプト
-// 既存のuser_masterのユーザーに対して、メールアドレスの@の前の文字列を初期パスワードとしてハッシュ化して設定
+// 既存のuser_masterのユーザーに対してランダム初期パスワードを生成してハッシュ化して設定
+// 生成されたパスワードは passwords.csv に出力されます（安全に保管してください）
 // USAGE: node scripts/set_initial_passwords.js
 
 async function setInitialPasswords() {
@@ -54,14 +56,7 @@ async function setInitialPasswords() {
                 continue;
             }
 
-            // メールアドレスの@の前の文字列を初期パスワードとして使用
-            const atIndex = email.indexOf('@');
-            if (atIndex === -1) {
-                console.warn(`Invalid email format: ${email}, skipping...`);
-                continue;
-            }
-
-            const initialPassword = email.substring(0, atIndex);
+            const initialPassword = crypto.randomBytes(16).toString('base64url');
             
             // パスワードをハッシュ化
             const saltRounds = 10;
@@ -71,7 +66,7 @@ async function setInitialPasswords() {
             const ref = db.collection('user_master').doc(email);
             batch.update(ref, { password_hash: passwordHash });
             
-            console.log(`Set initial password for ${email} (password: ${initialPassword})`);
+            console.log(`Set initial password for ${email}`);
             updateCount++;
         }
 

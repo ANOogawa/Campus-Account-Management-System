@@ -127,11 +127,13 @@ export async function POST(request: Request) {
 // Pseudo function for Admin SDK
 async function createGoogleAccount(guest: any) {
     // const admin = google.admin('directory_v1');
+    // const tempPassword = crypto.randomBytes(16).toString('base64url');
     // await admin.users.insert({
     //     requestBody: {
     //         primaryEmail: guest.id,
     //         name: { familyName: guest.last_name, givenName: guest.first_name },
-    //         password: 'TemporaryPassword123!',
+    //         password: tempPassword,
+    //         changePasswordAtNextLogin: true,
     //         orgUnitPath: '/Guests'
     //     }
     // });
