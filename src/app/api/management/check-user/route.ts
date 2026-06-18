@@ -61,7 +61,8 @@ export async function POST(request: Request) {
 
     } catch (error) {
         console.error('Check User Error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        const message = error instanceof Error ? error.message : 'Internal Server Error';
+        return NextResponse.json({ error: `ユーザー確認に失敗しました: ${message}` }, { status: 500 });
     }
 }
 

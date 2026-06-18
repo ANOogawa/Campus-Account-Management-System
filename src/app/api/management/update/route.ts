@@ -43,6 +43,10 @@ export async function POST(request: Request) {
             last_updated_date: Timestamp.now()
         };
 
+        // ログ用のデータを構築
+        let logType: "extend" | "delegate" | "suspend" | "archive" | "restore" | null = null;
+        let logData: Record<string, any> = {};
+
         switch (action) {
             case 'EXTEND':
                 // Date input (data.expiration_date)
@@ -56,17 +60,8 @@ export async function POST(request: Request) {
                 }
 
                 updateData.expiration_date = Timestamp.fromDate(newDate);
-                
-                // Firestoreにログ保存
-                await logSystemAction(
-                    'extend',
-                    currentUser.id,
-                    `${currentUser.last_name} ${currentUser.first_name}`,
-                    {
-                        expiration_date: newDate.toISOString()
-                    },
-                    accountId
-                );
+                logType = 'extend';
+                logData = { expiration_date: newDate.toISOString() };
                 break;
 
             case 'EDIT':
@@ -81,13 +76,6 @@ export async function POST(request: Request) {
                     return NextResponse.json({ error: editValidationError.message }, { status: 400 });
                 }
 
-                // Edit Name, Dept, Purpose
-                // No specific log sheet for "Edit Info" in spec? 
-                // Spec says: "Edit Info" -> Write to guest_accounts.
-                // But Spec "Various Logs" only lists: Issue, Extend, ApproverChange, ExtensionRequest.
-                // So maybe we don't log to sheet for simple edits? Or put in "Issue Log"?
-                // Spec "Edit Info" action description: "guest_accounts に書き込む" only. 
-                // So NO SHEET LOG necessary per strict spec reading.
                 updateData.last_name = data.last_name;
                 updateData.first_name = data.first_name;
                 updateData.department = data.department;
@@ -95,7 +83,6 @@ export async function POST(request: Request) {
                 break;
 
             case 'DELEGATE':
-                // Delegate approver
                 // メールアドレスの形式と長さチェック
                 const newApproverEmail = data.new_approver_id;
                 const emailValidationError = validateEmail(newApproverEmail, '委譲先承認者メールアドレス');
@@ -114,26 +101,14 @@ export async function POST(request: Request) {
                 }
 
                 updateData.approver_id = newApproverEmail;
-
-                // Firestoreにログ保存
-                await logSystemAction(
-                    'delegate',
-                    currentUser.id,
-                    `${currentUser.last_name} ${currentUser.first_name}`,
-                    {
-                        old_approver_id: accountData.approver_id,
-                        new_approver_id: newApproverEmail
-                    },
-                    accountId
-                );
-
-                // Send Email (Mock)
-                console.log(`Email sent to ${currentUser.id} and ${newApproverEmail}`);
+                logType = 'delegate';
+                logData = {
+                    old_approver_id: accountData.approver_id,
+                    new_approver_id: newApproverEmail
+                };
                 break;
 
             case 'APPROVE_EXTENSION':
-                // Approve user request
-                // Status -> Utilized, req_date -> null, exp -> req_date
                 if (accountData.status !== '延長申請中' || !accountData.requested_expiration_date) {
                     return NextResponse.json({ error: 'Invalid status for approval' }, { status: 400 });
                 }
@@ -141,108 +116,89 @@ export async function POST(request: Request) {
                 updateData.status = '利用中';
                 updateData.expiration_date = accountData.requested_expiration_date;
                 updateData.requested_expiration_date = null;
-                
-                // Firestoreにログ保存
-                await logSystemAction(
-                    'extend',
-                    currentUser.id,
-                    `${currentUser.last_name} ${currentUser.first_name}`,
-                    {
-                        expiration_date: accountData.requested_expiration_date.toDate().toISOString(),
-                        approved: true
-                    },
-                    accountId
-                );
+                logType = 'extend';
+                logData = {
+                    expiration_date: accountData.requested_expiration_date.toDate().toISOString(),
+                    approved: true
+                };
                 break;
 
             case 'SUSPEND':
-                // 一時停止処理（休職など）
-                // 停止中・アーカイブ・削除のアカウントは停止できない
                 if (accountData.status === '停止中' || accountData.status === 'アーカイブ' || accountData.status === '削除') {
                     return NextResponse.json({ error: '既に停止またはアーカイブされているアカウントです' }, { status: 400 });
                 }
 
                 updateData.status = '停止中';
-                
-                // Firestoreにログ保存
-                await logSystemAction(
-                    'suspend',
-                    currentUser.id,
-                    `${currentUser.last_name} ${currentUser.first_name}`,
-                    {
-                        previous_status: accountData.status
-                    },
-                    accountId
-                );
+                logType = 'suspend';
+                logData = { previous_status: accountData.status };
                 break;
 
             case 'ARCHIVE':
-                // 削除処理（退職など）- アーカイブとして記録
-                // 停止中・アーカイブ・削除のアカウントはアーカイブできない
                 if (accountData.status === 'アーカイブ' || accountData.status === '削除') {
                     return NextResponse.json({ error: '既にアーカイブまたは削除されているアカウントです' }, { status: 400 });
                 }
 
                 updateData.status = 'アーカイブ';
                 updateData.archived_at = Timestamp.now();
-                
-                // Firestoreにログ保存
-                await logSystemAction(
-                    'archive',
-                    currentUser.id,
-                    `${currentUser.last_name} ${currentUser.first_name}`,
-                    {
-                        previous_status: accountData.status
-                    },
-                    accountId
-                );
+                logType = 'archive';
+                logData = { previous_status: accountData.status };
                 break;
 
             case 'RESTORE':
-                // 復旧処理
-                // 停止中・アーカイブのアカウントのみ復旧可能
                 if (accountData.status !== '停止中' && accountData.status !== 'アーカイブ') {
                     return NextResponse.json({ error: '停止中またはアーカイブのアカウントのみ復旧できます' }, { status: 400 });
                 }
 
-                // 利用期限を確認して適切なステータスに復旧
                 const expirationDate = accountData.expiration_date.toDate();
                 const now = new Date();
                 
                 if (expirationDate < now) {
-                    // 利用期限が過ぎている場合は「申請中」に戻す
                     updateData.status = '申請中';
                 } else {
-                    // 利用期限が有効な場合は「利用中」に戻す
                     updateData.status = '利用中';
                 }
                 
-                // アーカイブ日時をクリア
                 updateData.archived_at = null;
-                
-                // Firestoreにログ保存
-                await logSystemAction(
-                    'restore',
-                    currentUser.id,
-                    `${currentUser.last_name} ${currentUser.first_name}`,
-                    {
-                        previous_status: accountData.status,
-                        new_status: updateData.status
-                    },
-                    accountId
-                );
+                logType = 'restore';
+                logData = {
+                    previous_status: accountData.status,
+                    new_status: updateData.status
+                };
                 break;
 
             default:
                 return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
         }
 
+        // データ更新を先に実行
         await accountRef.update(updateData);
 
-        return NextResponse.json({ success: true });
+        // ログ記録（更新成功後に実行、失敗しても更新自体は成功を返す）
+        let logWarning: string | undefined;
+        if (logType) {
+            try {
+                await logSystemAction(
+                    logType,
+                    currentUser.id,
+                    `${currentUser.last_name} ${currentUser.first_name}`,
+                    logData,
+                    accountId
+                );
+            } catch (logError) {
+                console.error(`[Update] ログ記録失敗 (${action}, ${accountId}):`, logError);
+                logWarning = `処理は完了しましたが、ログ記録に失敗しました`;
+            }
+        }
+
+        return NextResponse.json({ success: true, ...(logWarning ? { warning: logWarning } : {}) });
 
     } catch (error) {
         console.error('Update Error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        const message = error instanceof Error ? error.message : 'Internal Server Error';
+        const isValidationError = error instanceof Error && !message.includes('Firestore') && !message.includes('UNAVAILABLE');
+        return NextResponse.json(
+            { error: message },
+            { status: isValidationError ? 400 : 500 }
+        );
     }
 }

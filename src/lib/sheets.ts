@@ -49,8 +49,7 @@ export async function appendLog(sheetName: string, values: string[]) {
 
     } catch (error) {
         console.error(`Failed to append to ${sheetName}:`, error);
-        // Don't fail the whole request? Or do? spec doesn't say. Log is auditing, so maybe critical?
-        // keeping as log for now.
+        throw new Error(`シートログの記録に失敗しました (${sheetName}): ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 
@@ -59,5 +58,8 @@ async function getSheetId(sheetsClient: any, sheetName: string): Promise<number>
         spreadsheetId: SHEET_ID
     });
     const sheet = res.data.sheets?.find((s: any) => s.properties?.title === sheetName);
-    return sheet?.properties?.sheetId || 0;
+    if (!sheet) {
+        throw new Error(`シート "${sheetName}" が見つかりません`);
+    }
+    return sheet.properties?.sheetId ?? 0;
 }

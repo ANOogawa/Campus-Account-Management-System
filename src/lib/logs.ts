@@ -44,7 +44,8 @@ export async function logUserMasterChange(
 
     } catch (error) {
         console.error('Failed to log user_master change:', error);
-        // ログの失敗は処理を止めない
+        // ログの失敗は処理を止めないが、呼び出し元に通知する
+        throw new Error(`ログ記録に失敗しました: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 
@@ -72,7 +73,8 @@ export async function logSystemAction(
         await db.collection('system_logs').add(log);
     } catch (error) {
         console.error('Failed to log system action:', error);
-        // ログの失敗は処理を止めない
+        // ログの失敗は処理を止めないが、呼び出し元に通知する
+        throw new Error(`システムログ記録に失敗しました: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 
@@ -94,41 +96,33 @@ function getActionDescription(action: "CREATE" | "UPDATE" | "DELETE", changedFie
 
 /**
  * user_master変更ログを取得
+ * @throws {Error} Firestore接続エラーなどインフラ障害時
  */
 export async function getUserMasterLogs(limit: number = 100): Promise<UserMasterLog[]> {
-    try {
-        const snapshot = await db.collection('user_master_logs')
-            .orderBy('timestamp', 'desc')
-            .limit(limit)
-            .get();
+    const snapshot = await db.collection('user_master_logs')
+        .orderBy('timestamp', 'desc')
+        .limit(limit)
+        .get();
 
-        return snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        } as UserMasterLog));
-    } catch (error) {
-        console.error('Failed to fetch user_master logs:', error);
-        return [];
-    }
+    return snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+    } as UserMasterLog));
 }
 
 /**
  * システムログを取得
+ * @throws {Error} Firestore接続エラーなどインフラ障害時
  */
 export async function getSystemLogs(limit: number = 100): Promise<SystemLog[]> {
-    try {
-        const snapshot = await db.collection('system_logs')
-            .orderBy('timestamp', 'desc')
-            .limit(limit)
-            .get();
+    const snapshot = await db.collection('system_logs')
+        .orderBy('timestamp', 'desc')
+        .limit(limit)
+        .get();
 
-        return snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        } as SystemLog));
-    } catch (error) {
-        console.error('Failed to fetch system logs:', error);
-        return [];
-    }
+    return snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+    } as SystemLog));
 }
 

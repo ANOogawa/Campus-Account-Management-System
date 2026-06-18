@@ -39,8 +39,9 @@ export async function POST(request: Request) {
         });
     } catch (error) {
         console.error('Login Error:', error);
+        const message = error instanceof Error ? error.message : 'ログインに失敗しました';
         return NextResponse.json(
-            { error: 'ログインに失敗しました' },
+            { error: `ログインに失敗しました: ${message}` },
             { status: 500 }
         );
     }

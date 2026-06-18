@@ -90,57 +90,37 @@ export function generateInitialPassword(email: string): string {
 
 /**
  * ログイン認証
+ * @throws {Error} Firestore接続エラーなどインフラ障害時
  */
 export async function authenticateUser(email: string, password: string): Promise<UserMaster | null> {
-    try {
-        const snapshot = await db.collection('user_master').doc(email).get();
+    const snapshot = await db.collection('user_master').doc(email).get();
 
-        if (!snapshot.exists) {
-            console.warn('[Auth] User not found in Firestore:', email);
+    if (!snapshot.exists) {
+        console.warn('[Auth] User not found in Firestore:', email);
+        return null;
+    }
+
+    const data = snapshot.data();
+    if (!data) {
+        return null;
+    }
+
+    // パスワードハッシュが存在しない場合（既存ユーザー）、初期パスワードを設定
+    if (!data.password_hash) {
+        const initialPassword = generateInitialPassword(email);
+        const isInitialPassword = password === initialPassword;
+        
+        if (!isInitialPassword) {
+            console.warn('[Auth] Invalid password for user without hash:', email);
             return null;
         }
-
-        const data = snapshot.data();
-        if (!data) {
-            return null;
-        }
-
-        // パスワードハッシュが存在しない場合（既存ユーザー）、初期パスワードを設定
-        if (!data.password_hash) {
-            const initialPassword = generateInitialPassword(email);
-            const isInitialPassword = password === initialPassword;
-            
-            if (!isInitialPassword) {
-                console.warn('[Auth] Invalid password for user without hash:', email);
-                return null;
-            }
-            
-            // 初期パスワードが正しい場合、ハッシュを保存
-            const hashedPassword = await hashPassword(initialPassword);
-            await db.collection('user_master').doc(email).update({
-                password_hash: hashedPassword
-            });
-            
-            // ユーザー情報を返す
-            return {
-                id: email,
-                last_name: data.last_name || '',
-                first_name: data.first_name || '',
-                department: data.department || '',
-                employment_status: data.employment_status || 'その他',
-                is_admin: data.is_admin || false,
-                password_hash: hashedPassword,
-                updated_at: data.updated_at
-            };
-        }
-
-        // パスワード検証
-        const isValidPassword = await verifyPassword(password, data.password_hash);
-        if (!isValidPassword) {
-            console.warn('[Auth] Invalid password for user:', email);
-            return null;
-        }
-
+        
+        // 初期パスワードが正しい場合、ハッシュを保存
+        const hashedPassword = await hashPassword(initialPassword);
+        await db.collection('user_master').doc(email).update({
+            password_hash: hashedPassword
+        });
+        
         // ユーザー情報を返す
         return {
             id: email,
@@ -149,42 +129,52 @@ export async function authenticateUser(email: string, password: string): Promise
             department: data.department || '',
             employment_status: data.employment_status || 'その他',
             is_admin: data.is_admin || false,
-            password_hash: data.password_hash,
+            password_hash: hashedPassword,
             updated_at: data.updated_at
         };
-    } catch (e) {
-        console.error("[Auth] Firestore error:", e);
+    }
+
+    // パスワード検証
+    const isValidPassword = await verifyPassword(password, data.password_hash);
+    if (!isValidPassword) {
+        console.warn('[Auth] Invalid password for user:', email);
         return null;
     }
+
+    // ユーザー情報を返す
+    return {
+        id: email,
+        last_name: data.last_name || '',
+        first_name: data.first_name || '',
+        department: data.department || '',
+        employment_status: data.employment_status || 'その他',
+        is_admin: data.is_admin || false,
+        password_hash: data.password_hash,
+        updated_at: data.updated_at
+    };
 }
 
 /**
  * Get current authenticated user details from Firestore
+ * @throws {Error} Firestore接続エラーなどインフラ障害時
  */
 export async function getCurrentUser(email: string): Promise<UserMaster | null> {
-    try {
-        console.log('[Auth] Fetching user from Firestore:', email);
-        const snapshot = await db.collection('user_master').doc(email).get();
+    const snapshot = await db.collection('user_master').doc(email).get();
 
-        if (!snapshot.exists) {
-            console.warn('[Auth] User not found in Firestore:', email);
-            return null;
-        }
-
-        const data = snapshot.data();
-        console.log('[Auth] User data retrieved:', { email, department: data?.department });
-        return {
-            id: email,
-            last_name: data?.last_name || '',
-            first_name: data?.first_name || '',
-            department: data?.department || '',
-            employment_status: data?.employment_status || 'その他',
-            is_admin: data?.is_admin || false,
-            password_hash: data?.password_hash,
-            updated_at: data?.updated_at
-        };
-    } catch (e) {
-        console.error("[Auth] Firestore error:", e);
+    if (!snapshot.exists) {
+        console.warn('[Auth] User not found in Firestore:', email);
         return null;
     }
+
+    const data = snapshot.data();
+    return {
+        id: email,
+        last_name: data?.last_name || '',
+        first_name: data?.first_name || '',
+        department: data?.department || '',
+        employment_status: data?.employment_status || 'その他',
+        is_admin: data?.is_admin || false,
+        password_hash: data?.password_hash,
+        updated_at: data?.updated_at
+    };
 }
