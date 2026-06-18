@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import SuccessModal from './SuccessModal';
+import { formatDate } from '@/lib/date-utils';
 
 export default function ExtensionRequestForm({ currentExpiration, currentStatus }: { currentExpiration: string, currentStatus: string }) {
     const [selectedDate, setSelectedDate] = useState('');
@@ -9,14 +10,7 @@ export default function ExtensionRequestForm({ currentExpiration, currentStatus 
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [successMessage, setSuccessMessage] = useState('');
 
-    const formatDate = (dateStr: string) => {
-        if (!dateStr) return '';
-        const date = new Date(dateStr);
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${year}/${month}/${day}`;
-    };
+
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

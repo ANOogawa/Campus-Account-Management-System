@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { redirect } from "next/navigation";
 import "./globals.css";
 import MobileLayout from "@/components/MobileLayout";
 import { getCurrentUser, getSessionEmail, UserProfileSerializable } from "@/lib/auth";
 import { hasApprovals } from "@/lib/db_utils";
+import { serializeUserProfile } from "@/lib/serialization";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -32,16 +32,7 @@ export default async function RootLayout({
     ? await hasApprovals(email)
     : false;
 
-  // userオブジェクトからFirestore Timestamp（updated_at）とpassword_hashを除外してシリアライズ可能にする
-  // Sidebarコンポーネントで使用されるフィールドのみを抽出
-  const serializedUser: UserProfileSerializable | null = user ? {
-    id: user.id,
-    last_name: user.last_name,
-    first_name: user.first_name,
-    department: user.department,
-    employment_status: user.employment_status,
-    is_admin: user.is_admin
-  } : null;
+  const serializedUser: UserProfileSerializable | null = user ? serializeUserProfile(user) : null;
 
   return (
     <html lang="ja">

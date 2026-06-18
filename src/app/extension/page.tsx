@@ -4,13 +4,7 @@ import { db } from "@/lib/firebase";
 import { GuestAccount } from "@/types/firestore";
 import ExtensionRequestForm from "../../components/ExtensionRequestForm";
 import { redirect } from "next/navigation";
-
-function formatDate(date: Date): string {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}/${month}/${day}`;
-}
+import { formatDate } from "@/lib/date-utils";
 
 export default async function ExtensionRequestPage() {
     const email = await getSessionEmail();
@@ -34,7 +28,6 @@ export default async function ExtensionRequestPage() {
 
     const account = accountSnap.data() as GuestAccount;
     const currentExp = formatDate(account.expiration_date.toDate());
-    // Serialize for client comp
     const accountStatus = account.status;
     const existingReqDate = account.requested_expiration_date
         ? formatDate(account.requested_expiration_date.toDate())

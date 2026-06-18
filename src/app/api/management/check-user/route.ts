@@ -1,20 +1,11 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
-import { getSessionEmail, getCurrentUser } from '@/lib/auth';
+import { requireStaff, isAuthError } from '@/lib/api-auth';
 
 export async function POST(request: Request) {
     try {
-        // 1. Auth Check
-        const email = await getSessionEmail();
-
-        if (!email) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-
-        const currentUser = await getCurrentUser(email);
-        if (!currentUser || currentUser.employment_status !== "正職員") {
-            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-        }
+        const auth = await requireStaff();
+        if (isAuthError(auth)) return auth;
 
         const body = await request.json();
         const { userEmail } = body;
@@ -64,6 +55,3 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
 }
-
-
-
