@@ -41,7 +41,8 @@ export async function GET() {
         return NextResponse.json({ users });
     } catch (error) {
         console.error('Get user_master error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        const message = error instanceof Error ? error.message : 'Internal Server Error';
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }
 
@@ -100,19 +101,26 @@ export async function POST(request: Request) {
         await db.collection('user_master').doc(id).set(newUser);
 
         // ログに記録
-        await logUserMasterChange(
-            'CREATE',
-            id,
-            user.id,
-            `${user.last_name} ${user.first_name}`,
-            undefined,
-            newUser
-        );
+        let logWarning: string | undefined;
+        try {
+            await logUserMasterChange(
+                'CREATE',
+                id,
+                user.id,
+                `${user.last_name} ${user.first_name}`,
+                undefined,
+                newUser
+            );
+        } catch (logError) {
+            console.error('[UserMaster] CREATEログ記録失敗:', logError);
+            logWarning = 'ユーザーは作成されましたが、ログ記録に失敗しました';
+        }
 
-        return NextResponse.json({ success: true });
+        return NextResponse.json({ success: true, ...(logWarning ? { warning: logWarning } : {}) });
     } catch (error) {
         console.error('Create user_master error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        const message = error instanceof Error ? error.message : 'Internal Server Error';
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }
 
@@ -178,19 +186,26 @@ export async function PUT(request: Request) {
         const newData = updatedDoc.data() as UserMaster;
 
         // ログに記録
-        await logUserMasterChange(
-            'UPDATE',
-            id,
-            user.id,
-            `${user.last_name} ${user.first_name}`,
-            oldData,
-            newData
-        );
+        let logWarning: string | undefined;
+        try {
+            await logUserMasterChange(
+                'UPDATE',
+                id,
+                user.id,
+                `${user.last_name} ${user.first_name}`,
+                oldData,
+                newData
+            );
+        } catch (logError) {
+            console.error('[UserMaster] UPDATEログ記録失敗:', logError);
+            logWarning = 'ユーザーは更新されましたが、ログ記録に失敗しました';
+        }
 
-        return NextResponse.json({ success: true });
+        return NextResponse.json({ success: true, ...(logWarning ? { warning: logWarning } : {}) });
     } catch (error) {
         console.error('Update user_master error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        const message = error instanceof Error ? error.message : 'Internal Server Error';
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }
 
@@ -235,19 +250,26 @@ export async function DELETE(request: Request) {
         await db.collection('user_master').doc(id).delete();
 
         // ログに記録
-        await logUserMasterChange(
-            'DELETE',
-            id,
-            user.id,
-            `${user.last_name} ${user.first_name}`,
-            oldData,
-            undefined
-        );
+        let logWarning: string | undefined;
+        try {
+            await logUserMasterChange(
+                'DELETE',
+                id,
+                user.id,
+                `${user.last_name} ${user.first_name}`,
+                oldData,
+                undefined
+            );
+        } catch (logError) {
+            console.error('[UserMaster] DELETEログ記録失敗:', logError);
+            logWarning = 'ユーザーは削除されましたが、ログ記録に失敗しました';
+        }
 
-        return NextResponse.json({ success: true });
+        return NextResponse.json({ success: true, ...(logWarning ? { warning: logWarning } : {}) });
     } catch (error) {
         console.error('Delete user_master error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        const message = error instanceof Error ? error.message : 'Internal Server Error';
+        return NextResponse.json({ error: message }, { status: 500 });
     }
 }
 

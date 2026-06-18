@@ -94,33 +94,47 @@ export async function POST(request: Request) {
         });
 
         // 3. Post-transaction actions
-        // We can do this in parallel or serial
-        for (const guest of result) { // result is the returned array from transaction
-            // Create Admin Account (Mocked/Commented)
-            // await createGoogleAccount(guest);
+        const logErrors: string[] = [];
+        for (const guest of result) {
+            try {
+                await logSystemAction(
+                    'issue',
+                    currentUser.id,
+                    `${currentUser.last_name} ${currentUser.first_name}`,
+                    {
+                        target_account_id: guest.id,
+                        last_name: guest.last_name,
+                        first_name: guest.first_name,
+                        department: guest.department,
+                        approver_id: guest.approver_id,
+                        usage_purpose: guest.usage_purpose,
+                        expiration_date: guest.expiration_date.toDate().toISOString()
+                    },
+                    guest.id
+                );
+            } catch (logError) {
+                console.error(`[Issue] ログ記録失敗 (${guest.id}):`, logError);
+                logErrors.push(guest.id);
+            }
+        }
 
-            // Firestoreにログ保存
-            await logSystemAction(
-                'issue',
-                currentUser.id,
-                `${currentUser.last_name} ${currentUser.first_name}`,
-                {
-                    target_account_id: guest.id,
-                    last_name: guest.last_name,
-                    first_name: guest.first_name,
-                    department: guest.department,
-                    approver_id: guest.approver_id,
-                    usage_purpose: guest.usage_purpose,
-                    expiration_date: guest.expiration_date.toDate().toISOString()
-                },
-                guest.id
-            );
+        if (logErrors.length > 0) {
+            return NextResponse.json({
+                success: true,
+                count: result.length,
+                warning: `アカウントは発行されましたが、一部のログ記録に失敗しました: ${logErrors.join(', ')}`
+            });
         }
 
         return NextResponse.json({ success: true, count: result.length });
     } catch (error) {
         console.error('Issue Error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        const message = error instanceof Error ? error.message : 'Internal Server Error';
+        const isValidationError = error instanceof Error && !message.includes('Firestore') && !message.includes('UNAVAILABLE');
+        return NextResponse.json(
+            { error: message },
+            { status: isValidationError ? 400 : 500 }
+        );
     }
 }
 

@@ -58,7 +58,8 @@ export async function GET(request: Request) {
         });
     } catch (error) {
         console.error('Get logs error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        const message = error instanceof Error ? error.message : 'Internal Server Error';
+        return NextResponse.json({ error: `ログの取得に失敗しました: ${message}` }, { status: 500 });
     }
 }
 

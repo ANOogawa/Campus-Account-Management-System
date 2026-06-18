@@ -36,13 +36,15 @@ async function updateExpiredArchives(): Promise<void> {
         }
     } catch (error) {
         console.error('Failed to update expired archives:', error);
-        // エラーが発生しても処理を続行
+        throw new Error(`アーカイブ期限更新に失敗しました: ${error instanceof Error ? error.message : String(error)}`);
     }
 }
 
 export async function getManagedAccounts(approverEmail: string): Promise<GuestAccount[]> {
-    // 6ヶ月経過したアーカイブを自動的に「削除」ステータスに更新（非同期で実行）
-    updateExpiredArchives().catch(console.error);
+    // 6ヶ月経過したアーカイブを自動的に「削除」ステータスに更新（非同期で実行、失敗しても一覧取得は継続）
+    updateExpiredArchives().catch(error => {
+        console.warn('[db_guests] アーカイブ期限更新のバックグラウンド処理に失敗:', error);
+    });
 
     const snapshot = await db.collection('guest_accounts')
         .where('approver_id', '==', approverEmail)
@@ -96,8 +98,10 @@ export async function getManagedAccounts(approverEmail: string): Promise<GuestAc
 }
 
 export async function getAllAccounts(): Promise<GuestAccount[]> {
-    // 6ヶ月経過したアーカイブを自動的に「削除」ステータスに更新（非同期で実行）
-    updateExpiredArchives().catch(console.error);
+    // 6ヶ月経過したアーカイブを自動的に「削除」ステータスに更新（非同期で実行、失敗しても一覧取得は継続）
+    updateExpiredArchives().catch(error => {
+        console.warn('[db_guests] アーカイブ期限更新のバックグラウンド処理に失敗:', error);
+    });
 
     const snapshot = await db.collection('guest_accounts').get();
 

@@ -50,22 +50,34 @@ export async function POST(request: Request) {
         });
 
         // Firestoreにログ保存
-        if (currentUser) {
+        let logWarning: string | undefined;
+        const operatorName = currentUser
+            ? `${currentUser.last_name} ${currentUser.first_name}`
+            : email;
+        try {
             await logSystemAction(
                 'extension_request',
                 email,
-                `${currentUser.last_name} ${currentUser.first_name}`,
+                operatorName,
                 {
                     requested_date: reqDate.toISOString()
                 },
                 email
             );
+        } catch (logError) {
+            console.error('[Extension] ログ記録失敗:', logError);
+            logWarning = '申請は完了しましたが、ログ記録に失敗しました';
         }
 
-        return NextResponse.json({ success: true });
+        return NextResponse.json({ success: true, ...(logWarning ? { warning: logWarning } : {}) });
 
     } catch (error) {
         console.error('Extension Request Error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        const message = error instanceof Error ? error.message : 'Internal Server Error';
+        const isValidationError = error instanceof Error && !message.includes('Firestore') && !message.includes('UNAVAILABLE');
+        return NextResponse.json(
+            { error: message },
+            { status: isValidationError ? 400 : 500 }
+        );
     }
 }
