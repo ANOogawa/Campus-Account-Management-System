@@ -4,6 +4,8 @@ import { useState, useMemo } from 'react';
 import { GuestAccount } from '@/types/firestore';
 import SuccessModal from './SuccessModal';
 import { FIELD_MAX_LENGTHS, validateGuestAccount, validateEmail } from '@/lib/validation';
+import { formatDate } from '@/lib/date-utils';
+import { apiFetch } from '@/lib/api-client';
 
 // Need a serializable version of GuestAccount for props (Timestamp -> string/number)
 export interface GuestAccountSerializable extends Omit<GuestAccount, 'expiration_date' | 'requested_expiration_date' | 'last_updated_date' | 'created_at' | 'archived_at'> {
@@ -118,15 +120,7 @@ export default function ManagementTable({ initialAccounts, currentUserEmail, sho
     const [selectedAccount, setSelectedAccount] = useState<GuestAccountSerializable | null>(null);
     const [modalMode, setModalMode] = useState<'EXTEND' | 'EDIT' | 'DELEGATE' | 'SUSPEND' | 'RESTORE' | null>(null);
 
-    // Helpers
-    const formatDate = (dateStr: string) => {
-        if (!dateStr) return '';
-        const date = new Date(dateStr);
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${year}/${month}/${day}`;
-    };
+
 
 
     // Form States
@@ -177,24 +171,10 @@ export default function ManagementTable({ initialAccounts, currentUserEmail, sho
     const checkAndConfirmDelegate = async (email: string) => {
         try {
             setDelegateError('');
-            const token = localStorage.getItem('iap_token') || '';
-            const res = await fetch('/api/management/check-user', {
+            const data = await apiFetch<{ found: boolean; user?: { last_name: string; first_name: string; department: string } }>('/api/management/check-user', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ userEmail: email })
+                body: { userEmail: email }
             });
-
-            const data = await res.json();
-
-            if (!res.ok) {
-                // エラーメッセージを日本語で表示
-                const errorMsg = data.error || 'ユーザーの確認に失敗しました';
-                setDelegateError(errorMsg);
-                return;
-            }
 
             if (data.found && data.user) {
                 // ユーザーが見つかった場合、確認画面を表示
@@ -217,26 +197,14 @@ export default function ManagementTable({ initialAccounts, currentUserEmail, sho
         if (!selectedAccount || !delegateEmail) return;
 
         try {
-            const token = localStorage.getItem('iap_token') || '';
-            const res = await fetch('/api/management/update', {
+            await apiFetch('/api/management/update', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
+                body: {
                     action: 'DELEGATE',
                     accountId: selectedAccount.id,
                     data: { new_approver_id: delegateEmail }
-                })
+                }
             });
-
-            if (!res.ok) {
-                const err = await res.json();
-                // エラーメッセージを日本語で表示
-                const errorMsg = err.error || '承認者の変更に失敗しました';
-                throw new Error(errorMsg);
-            }
 
             // Success
             setSuccessMessage('承認者を変更しました');
@@ -294,24 +262,14 @@ export default function ManagementTable({ initialAccounts, currentUserEmail, sho
         }
 
         try {
-            const token = localStorage.getItem('iap_token') || '';
-            const res = await fetch('/api/management/update', {
+            await apiFetch('/api/management/update', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
+                body: {
                     action: modalMode,
                     accountId: selectedAccount.id,
                     data: modalData
-                })
+                }
             });
-
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.error || 'Update failed');
-            }
 
             // Success
             let msg = '処理が完了しました';
@@ -336,20 +294,14 @@ export default function ManagementTable({ initialAccounts, currentUserEmail, sho
         if (!confirm(approve ? '延長申請を承認しますか？' : '延長申請を却下しますか？')) return;
 
         try {
-            const token = localStorage.getItem('iap_token') || '';
-            const res = await fetch('/api/management/update', {
+            await apiFetch('/api/management/update', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
+                body: {
                     action: 'APPROVE_EXTENSION',
                     accountId: account.id,
                     data: { approve }
-                })
+                }
             });
-            if (!res.ok) throw new Error('Failed');
 
             setSuccessMessage(approve ? '延長申請を承認しました' : '延長申請を却下しました');
             setShowSuccessModal(true);
@@ -364,24 +316,14 @@ export default function ManagementTable({ initialAccounts, currentUserEmail, sho
         if (!selectedAccount || !suspendAction) return;
 
         try {
-            const token = localStorage.getItem('iap_token') || '';
-            const res = await fetch('/api/management/update', {
+            await apiFetch('/api/management/update', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
+                body: {
                     action: suspendAction,
                     accountId: selectedAccount.id,
                     data: {}
-                })
+                }
             });
-
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.error || '処理に失敗しました');
-            }
 
             const msg = suspendAction === 'SUSPEND' ? 'アカウントを一時停止しました' : 'アカウントをアーカイブしました';
             setSuccessMessage(msg);
@@ -399,24 +341,14 @@ export default function ManagementTable({ initialAccounts, currentUserEmail, sho
         if (!confirm('アカウントを復旧しますか？')) return;
 
         try {
-            const token = localStorage.getItem('iap_token') || '';
-            const res = await fetch('/api/management/update', {
+            await apiFetch('/api/management/update', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
+                body: {
                     action: 'RESTORE',
                     accountId: account.id,
                     data: {}
-                })
+                }
             });
-
-            if (!res.ok) {
-                const err = await res.json();
-                throw new Error(err.error || '復旧に失敗しました');
-            }
 
             setSuccessMessage('アカウントを復旧しました');
             setShowSuccessModal(true);

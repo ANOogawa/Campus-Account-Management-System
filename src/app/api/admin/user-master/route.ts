@@ -1,6 +1,6 @@
 
 import { NextResponse } from 'next/server';
-import { getSessionEmail, getCurrentUser } from '@/lib/auth';
+import { requireAdmin, isAuthError, getOperatorName } from '@/lib/api-auth';
 import { db } from '@/lib/firebase';
 import { Timestamp } from 'firebase-admin/firestore';
 import { UserMaster, EmploymentStatus } from '@/types/firestore';
@@ -12,17 +12,8 @@ import { validateUserMaster } from '@/lib/validation';
  */
 export async function GET() {
     try {
-        const email = await getSessionEmail();
-        
-        if (!email) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-
-        const user = await getCurrentUser(email);
-        
-        if (!user || !user.is_admin) {
-            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-        }
+        const auth = await requireAdmin();
+        if (isAuthError(auth)) return auth;
 
         const snapshot = await db.collection('user_master').get();
         const users = snapshot.docs.map(doc => {
@@ -50,17 +41,10 @@ export async function GET() {
  */
 export async function POST(request: Request) {
     try {
-        const email = await getSessionEmail();
-        
-        if (!email) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-
-        const user = await getCurrentUser(email);
-        
-        if (!user || !user.is_admin) {
-            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-        }
+        const auth = await requireAdmin();
+        if (isAuthError(auth)) return auth;
+        const { user } = auth;
+        const operatorName = getOperatorName(user);
 
         const body = await request.json();
         const { id, last_name, first_name, department, employment_status, is_admin } = body;
@@ -70,7 +54,6 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
         }
 
-        // 入力値の長さチェック
         const validationError = validateUserMaster({ id, last_name, first_name, department });
         if (validationError) {
             return NextResponse.json({ error: validationError.message }, { status: 400 });
@@ -99,12 +82,11 @@ export async function POST(request: Request) {
 
         await db.collection('user_master').doc(id).set(newUser);
 
-        // ログに記録
         await logUserMasterChange(
             'CREATE',
             id,
             user.id,
-            `${user.last_name} ${user.first_name}`,
+            operatorName,
             undefined,
             newUser
         );
@@ -121,17 +103,10 @@ export async function POST(request: Request) {
  */
 export async function PUT(request: Request) {
     try {
-        const email = await getSessionEmail();
-        
-        if (!email) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-
-        const user = await getCurrentUser(email);
-        
-        if (!user || !user.is_admin) {
-            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-        }
+        const auth = await requireAdmin();
+        if (isAuthError(auth)) return auth;
+        const { user } = auth;
+        const operatorName = getOperatorName(user);
 
         const body = await request.json();
         const { id, last_name, first_name, department, employment_status, is_admin } = body;
@@ -148,7 +123,6 @@ export async function PUT(request: Request) {
 
         const oldData = userDoc.data() as UserMaster;
 
-        // 入力値の長さチェック
         const validationError = validateUserMaster({ last_name, first_name, department });
         if (validationError) {
             return NextResponse.json({ error: validationError.message }, { status: 400 });
@@ -177,12 +151,11 @@ export async function PUT(request: Request) {
         const updatedDoc = await db.collection('user_master').doc(id).get();
         const newData = updatedDoc.data() as UserMaster;
 
-        // ログに記録
         await logUserMasterChange(
             'UPDATE',
             id,
             user.id,
-            `${user.last_name} ${user.first_name}`,
+            operatorName,
             oldData,
             newData
         );
@@ -199,17 +172,10 @@ export async function PUT(request: Request) {
  */
 export async function DELETE(request: Request) {
     try {
-        const email = await getSessionEmail();
-        
-        if (!email) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-
-        const user = await getCurrentUser(email);
-        
-        if (!user || !user.is_admin) {
-            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-        }
+        const auth = await requireAdmin();
+        if (isAuthError(auth)) return auth;
+        const { user } = auth;
+        const operatorName = getOperatorName(user);
 
         const { searchParams } = new URL(request.url);
         const id = searchParams.get('id');
@@ -234,12 +200,11 @@ export async function DELETE(request: Request) {
         // 削除
         await db.collection('user_master').doc(id).delete();
 
-        // ログに記録
         await logUserMasterChange(
             'DELETE',
             id,
             user.id,
-            `${user.last_name} ${user.first_name}`,
+            operatorName,
             oldData,
             undefined
         );
@@ -250,7 +215,3 @@ export async function DELETE(request: Request) {
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
 }
-
-
-
-

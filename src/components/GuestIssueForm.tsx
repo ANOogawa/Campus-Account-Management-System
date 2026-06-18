@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { UserMaster as UserProfile } from '@/types/firestore';
 import SuccessModal from './SuccessModal';
 import { FIELD_MAX_LENGTHS, validateGuestAccount } from '@/lib/validation';
+import { apiFetch } from '@/lib/api-client';
 
 
 interface GuestIssueFormProps {
@@ -81,22 +82,10 @@ export default function GuestIssueForm({ currentUser }: GuestIssueFormProps) {
         }
 
         try {
-            const token = localStorage.getItem('iap_token') || ''; // Fallback for dev
-            const res = await fetch('/api/issue', {
+            const data = await apiFetch<{ result: any[] }>('/api/issue', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}` // In real IAP this is handled by browser cookies usually, but we might verify header
-                },
-                body: JSON.stringify({ guests })
+                body: { guests }
             });
-
-            if (!res.ok) {
-                const errData = await res.json();
-                throw new Error(errData.error || '発行処理に失敗しました');
-            }
-
-            const data = await res.json();
             setResults(data.result);
             setShowSuccessModal(true); // Show success modal
 

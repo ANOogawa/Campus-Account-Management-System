@@ -1,8 +1,9 @@
 
 import { getCurrentUser, getSessionEmail } from "@/lib/auth";
 import { getAllAccounts } from "@/lib/db_guests";
-import ManagementTable, { GuestAccountSerializable } from "@/components/ManagementTable";
+import ManagementTable from "@/components/ManagementTable";
 import { redirect } from "next/navigation";
+import { serializeGuestAccount } from "@/lib/serialization";
 
 export default async function AdminAccountsPage() {
     const email = await getSessionEmail();
@@ -21,14 +22,7 @@ export default async function AdminAccountsPage() {
     const accounts = await getAllAccounts();
 
     // Serialize Timestamps for Client Component
-    const serializedAccounts: GuestAccountSerializable[] = accounts.map(acc => ({
-        ...acc,
-        expiration_date: acc.expiration_date.toDate().toISOString(),
-        requested_expiration_date: acc.requested_expiration_date ? acc.requested_expiration_date.toDate().toISOString() : null,
-        last_updated_date: acc.last_updated_date.toDate().toISOString(),
-        created_at: acc.created_at ? acc.created_at.toDate().toISOString() : undefined,
-        archived_at: acc.archived_at ? acc.archived_at.toDate().toISOString() : undefined
-    }));
+    const serializedAccounts = accounts.map(serializeGuestAccount);
 
     return (
         <div className="p-8">

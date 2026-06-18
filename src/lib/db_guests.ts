@@ -40,6 +40,53 @@ async function updateExpiredArchives(): Promise<void> {
     }
 }
 
+/**
+ * Filter and sort accounts, applying common exclusion rules:
+ *  - Exclude "削除" status
+ *  - Exclude "アーカイブ" older than 6 months
+ *  - Optionally exclude "停止中" older than 6 months (managed view only)
+ */
+function filterAndSortAccounts(
+    snapshot: FirebaseFirestore.QuerySnapshot,
+    options: { excludeOldStopped?: boolean } = {}
+): GuestAccount[] {
+    const { excludeOldStopped = false } = options;
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+
+    const accounts: GuestAccount[] = [];
+
+    snapshot.forEach(doc => {
+        const data = doc.data() as GuestAccount;
+
+        if (data.status === '削除') {
+            return;
+        }
+
+        if (excludeOldStopped && data.status === '停止中') {
+            const lastUpdated = data.last_updated_date?.toDate() || new Date(0);
+            if (lastUpdated < sixMonthsAgo) {
+                return;
+            }
+        }
+
+        if (data.status === 'アーカイブ') {
+            const archivedAt = data.archived_at?.toDate();
+            if (archivedAt && archivedAt < sixMonthsAgo) {
+                return;
+            }
+        }
+
+        accounts.push(data);
+    });
+
+    return accounts.sort((a, b) => {
+        const dateA = a.last_updated_date?.toDate().getTime() || 0;
+        const dateB = b.last_updated_date?.toDate().getTime() || 0;
+        return dateB - dateA;
+    });
+}
+
 export async function getManagedAccounts(approverEmail: string): Promise<GuestAccount[]> {
     // 6ヶ月経過したアーカイブを自動的に「削除」ステータスに更新（非同期で実行）
     updateExpiredArchives().catch(console.error);
@@ -52,47 +99,7 @@ export async function getManagedAccounts(approverEmail: string): Promise<GuestAc
         return [];
     }
 
-    const accounts: GuestAccount[] = [];
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-
-    snapshot.forEach(doc => {
-        const data = doc.data() as GuestAccount;
-
-        // Filter: Exclude if status is "削除"
-        if (data.status === '削除') {
-            return; // Exclude
-        }
-
-        // Filter: Exclude if status is "停止中" AND last_updated < 6 months ago
-        const isStopped = data.status === '停止中';
-        const lastUpdated = data.last_updated_date?.toDate() || new Date(0);
-        const isOld = lastUpdated < sixMonthsAgo;
-
-        if (isStopped && isOld) {
-            return; // Exclude
-        }
-
-        // Filter: Exclude if status is "アーカイブ" AND archived_at < 6 months ago
-        if (data.status === 'アーカイブ') {
-            const archivedAt = data.archived_at?.toDate();
-            if (archivedAt && archivedAt < sixMonthsAgo) {
-                // 6ヶ月経過したアーカイブは削除ステータスに変更（実際の削除は行わない）
-                // ただし、一覧には表示しないので除外
-                return; // Exclude
-            }
-        }
-
-        accounts.push(data);
-    });
-
-    // Sort by expiration date desc or something? Spec doesn't say, but usually useful.
-    // Let's sort created/updated desc.
-    return accounts.sort((a, b) => {
-        const dateA = a.last_updated_date?.toDate().getTime() || 0;
-        const dateB = b.last_updated_date?.toDate().getTime() || 0;
-        return dateB - dateA;
-    });
+    return filterAndSortAccounts(snapshot, { excludeOldStopped: true });
 }
 
 export async function getAllAccounts(): Promise<GuestAccount[]> {
@@ -105,35 +112,5 @@ export async function getAllAccounts(): Promise<GuestAccount[]> {
         return [];
     }
 
-    const accounts: GuestAccount[] = [];
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-
-    snapshot.forEach(doc => {
-        const data = doc.data() as GuestAccount;
-
-        // Filter: Exclude if status is "削除"
-        if (data.status === '削除') {
-            return; // Exclude
-        }
-
-        // Filter: Exclude if status is "アーカイブ" AND archived_at < 6 months ago
-        if (data.status === 'アーカイブ') {
-            const archivedAt = data.archived_at?.toDate();
-            if (archivedAt && archivedAt < sixMonthsAgo) {
-                // 6ヶ月経過したアーカイブは削除ステータスに変更（実際の削除は行わない）
-                // ただし、一覧には表示しないので除外
-                // バッチ処理で削除ステータスに更新する必要があるが、ここでは除外のみ
-                return; // Exclude
-            }
-        }
-
-        accounts.push(data);
-    });
-
-    return accounts.sort((a, b) => {
-        const dateA = a.last_updated_date?.toDate().getTime() || 0;
-        const dateB = b.last_updated_date?.toDate().getTime() || 0;
-        return dateB - dateA;
-    });
+    return filterAndSortAccounts(snapshot);
 }

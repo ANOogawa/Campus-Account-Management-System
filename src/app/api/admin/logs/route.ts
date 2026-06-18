@@ -1,6 +1,6 @@
 
 import { NextResponse } from 'next/server';
-import { getSessionEmail, getCurrentUser } from '@/lib/auth';
+import { requireAdmin, isAuthError } from '@/lib/api-auth';
 import { getUserMasterLogs, getSystemLogs } from '@/lib/logs';
 
 /**
@@ -8,17 +8,8 @@ import { getUserMasterLogs, getSystemLogs } from '@/lib/logs';
  */
 export async function GET(request: Request) {
     try {
-        const email = await getSessionEmail();
-        
-        if (!email) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
-
-        const user = await getCurrentUser(email);
-        
-        if (!user || !user.is_admin) {
-            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-        }
+        const auth = await requireAdmin();
+        if (isAuthError(auth)) return auth;
 
         const { searchParams } = new URL(request.url);
         const logType = searchParams.get('type') || 'all';
@@ -61,4 +52,3 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
 }
-

@@ -2,6 +2,7 @@ import { db } from './firebase';
 import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
 import { UserMaster, EmploymentStatus } from '@/types/firestore';
+import { mapFirestoreToUserMaster } from './serialization';
 
 export type UserProfile = UserMaster;
 
@@ -122,16 +123,7 @@ export async function authenticateUser(email: string, password: string): Promise
             });
             
             // ユーザー情報を返す
-            return {
-                id: email,
-                last_name: data.last_name || '',
-                first_name: data.first_name || '',
-                department: data.department || '',
-                employment_status: data.employment_status || 'その他',
-                is_admin: data.is_admin || false,
-                password_hash: hashedPassword,
-                updated_at: data.updated_at
-            };
+            return mapFirestoreToUserMaster(email, { ...data, password_hash: hashedPassword });
         }
 
         // パスワード検証
@@ -142,16 +134,7 @@ export async function authenticateUser(email: string, password: string): Promise
         }
 
         // ユーザー情報を返す
-        return {
-            id: email,
-            last_name: data.last_name || '',
-            first_name: data.first_name || '',
-            department: data.department || '',
-            employment_status: data.employment_status || 'その他',
-            is_admin: data.is_admin || false,
-            password_hash: data.password_hash,
-            updated_at: data.updated_at
-        };
+        return mapFirestoreToUserMaster(email, data);
     } catch (e) {
         console.error("[Auth] Firestore error:", e);
         return null;
@@ -173,16 +156,7 @@ export async function getCurrentUser(email: string): Promise<UserMaster | null> 
 
         const data = snapshot.data();
         console.log('[Auth] User data retrieved:', { email, department: data?.department });
-        return {
-            id: email,
-            last_name: data?.last_name || '',
-            first_name: data?.first_name || '',
-            department: data?.department || '',
-            employment_status: data?.employment_status || 'その他',
-            is_admin: data?.is_admin || false,
-            password_hash: data?.password_hash,
-            updated_at: data?.updated_at
-        };
+        return mapFirestoreToUserMaster(email, data || {});
     } catch (e) {
         console.error("[Auth] Firestore error:", e);
         return null;
